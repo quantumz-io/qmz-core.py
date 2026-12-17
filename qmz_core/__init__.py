@@ -35,6 +35,7 @@ from qmz_core.errors import (
 )
 from qmz_core.files import File
 from qmz_core.jobs import Job
+from qmz_core.problems import Problem
 from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
 
 __all__ = [
@@ -51,6 +52,7 @@ __all__ = [
     'JobUpdate',
     'NotFoundError',
     'PermissionDeniedError',
+    'Problem',
     'QMZConfig',
     'Qmz',
     'QmzError',
