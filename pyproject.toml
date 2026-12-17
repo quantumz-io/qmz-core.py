@@ -40,6 +40,12 @@ dependencies = [
     "dimod>=0.12.0"
 ]
 
+[project.urls]
+Homepage = "https://github.com/quantumz-io/qmz-core.py"
+Documentation = "https://quantumz-io.github.io/qmz-core.py/"
+Source = "https://github.com/quantumz-io/qmz-core.py"
+Issues = "https://github.com/quantumz-io/qmz-core.py/issues"
+
 [project.optional-dependencies]
 dev = [
     "certifi",
