@@ -1,3 +1,26 @@
+"""Core client of the QMZ platform API.
+
+The modules form layers. Each one imports only from those below it.
+
+- `qmz_core.solvers` and `qmz_core.backends` hold the base classes that
+  solver SDKs subclass. The package defines no solver.
+- `qmz_core.jobs`, `qmz_core.files`, `qmz_core.problems` and
+  `qmz_core.api_keys` hold the objects. They subclass the plain types and
+  add the methods that reach the API.
+- `qmz_core.client` holds the client `Qmz` and its options. Its function
+  `use_client` selects the client that solvers and objects use.
+- `qmz_core.client.api.resources` holds the resources of a client, such as
+  `Jobs` and `Files`.
+- `qmz_core.types` holds the plain data and `qmz_core.errors` the
+  errors and warnings.
+
+Modules and packages whose name starts with an underscore are private. The
+names in ``__all__`` of this package, of its top-level modules, of
+`qmz_core.client` and of `qmz_core.client.config` keep their import
+path between releases. The modules of `qmz_core.client.api` may move
+between releases.
+"""
+
 # Copyright 2025-2026 QUANTUMZ.IO sp. z o.o.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
