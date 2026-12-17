@@ -11,6 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from qmz_core.api_keys import ApiKey
 from qmz_core.client import (
     Qmz,
     get_current_client,
@@ -40,6 +41,7 @@ from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
 
 __all__ = [
     'APIStatusError',
+    'ApiKey',
     'ApiKeyExpiryWarning',
     'AuthenticationError',
     'BadRequestError',
