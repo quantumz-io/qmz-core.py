@@ -11,6 +11,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from qmz_core.client import (
+    Qmz,
+    get_current_client,
+    set_default_client,
+    use_client,
+)
 from qmz_core.client.api._auth import use_access_token
 from qmz_core.client.config import QMZConfig, load_config
 from qmz_core.errors import (
@@ -42,10 +48,14 @@ __all__ = [
     'NotFoundError',
     'PermissionDeniedError',
     'QMZConfig',
+    'Qmz',
     'QmzError',
     'RateLimitError',
     'ResultSampleSet',
     'UnprocessableEntityError',
+    'get_current_client',
     'load_config',
+    'set_default_client',
     'use_access_token',
+    'use_client',
 ]
