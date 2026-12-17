@@ -34,6 +34,7 @@ from qmz_core.errors import (
     UnprocessableEntityError,
 )
 from qmz_core.files import File
+from qmz_core.jobs import Job
 from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
 
 __all__ = [
@@ -44,6 +45,7 @@ __all__ = [
     'ConflictError',
     'File',
     'InternalServerError',
+    'Job',
     'JobCanceledWarning',
     'JobStatus',
     'JobUpdate',

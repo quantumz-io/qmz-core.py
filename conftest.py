@@ -30,9 +30,12 @@ import httpx
 import numpy as np
 import pytest
 
-from qmz_core import Qmz
+from qmz_core import Job, Qmz
 from qmz_core.client._context import set_default_client
 from qmz_core.client.api._http import APIClient
+
+if t.TYPE_CHECKING:
+    from pathlib import Path
 
 _UNSET = object()
 
@@ -160,6 +163,21 @@ def make_file_json(
     }
 
 
+def make_job_json(job_id: str = 'j1', status: str = 'running', **overrides) -> dict:
+    payload = {
+        'id': job_id,
+        'createdAt': '2026-01-01T00:00:00Z',
+        'updatedAt': '2026-01-01T00:00:00Z',
+        'status': status,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def make_job(status: str = 'running', **overrides) -> Job:
+    return Job.model_validate(make_job_json(status=status, **overrides))
+
+
 def write_result_h5(
     path,
     *,
@@ -251,3 +269,13 @@ def fake_websockets(
         return opened_paths
 
     return install
+
+
+@pytest.fixture
+def temp_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """A temporary directory where the jobs resource caches result files."""
+    monkeypatch.setattr(
+        'qmz_core.client.api.resources.jobs.resource.gettempdir',
+        lambda: str(tmp_path),
+    )
+    return tmp_path
