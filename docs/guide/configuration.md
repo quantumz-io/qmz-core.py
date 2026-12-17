@@ -149,8 +149,8 @@ client.config.url = "https://staging.example.com"
 | `allow_insecure_transport` | `False` | Send the credential without TLS to a host other than this machine. |
 | `api_key_expiry_warning_days` | 14 | Days before the API key expires when the client starts to warn. |
 | `ssl_context` | `True` | TLS certificate verification. The values are listed below. |
-| `max_single_upload_size` | 64 MiB | Files larger than this, in bytes, are uploaded in parts. |
-| `multipart_upload_chunk_size` | 32 MiB | Size in bytes of each part of a large file. At least 16 MiB. |
+| `max_single_upload_size` | 32 MiB | Files larger than this, in bytes, are uploaded in parts. |
+| `multipart_upload_chunk_size` | 16 MiB | Size in bytes of each part of a large file. At least 16 MiB. |
 | `multipart_upload_thread_count` | number of CPUs, or 4 when unknown | Threads that upload the parts of a large file. |
 
 ### TLS verification

@@ -42,6 +42,11 @@ class TestDefaults:
     def test_token_defaults_to_empty(self):
         assert QMZConfig().token == ''
 
+    def test_upload_sizes_default_to_16_mib_parts_above_32_mib(self):
+        config = QMZConfig()
+        assert config.multipart_upload_chunk_size == 16 * 1024 * 1024
+        assert config.max_single_upload_size == 32 * 1024 * 1024
+
     def test_environment_sets_url_and_token(self, monkeypatch):
         monkeypatch.setenv('QMZ_API_URL', 'https://env.test')
         monkeypatch.setenv('QMZ_TOKEN', 'env-token')

@@ -138,13 +138,13 @@ class QMZConfig(LoggingConfigurable):
     )
 
     multipart_upload_chunk_size = Int(
-        default_value=32 * 1024 * 1024,
+        default_value=16 * 1024 * 1024,
         config=True,
         help='Size in bytes of each part of a large file. At least 16 MiB.',
     )
 
     max_single_upload_size = Int(
-        default_value=64 * 1024 * 1024,
+        default_value=32 * 1024 * 1024,
         config=True,
         help=('Maximum size in bytes of a file uploaded in one request. '
               'A larger file is uploaded in parts.'),

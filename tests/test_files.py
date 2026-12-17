@@ -193,6 +193,7 @@ class TestFileEndpoints:
 
     def test_request_upload_plan_multipart_chunk_count(self, client, mock_api):
         client.config.max_single_upload_size = 16 * 1024 * 1024
+        client.config.multipart_upload_chunk_size = 32 * 1024 * 1024
         size = 40 * 1024 * 1024  # one full 32 MiB chunk and a remainder
         mock_api.add(
             'POST',
