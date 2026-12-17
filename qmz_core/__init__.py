@@ -33,6 +33,7 @@ from qmz_core.errors import (
     RateLimitError,
     UnprocessableEntityError,
 )
+from qmz_core.files import File
 from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
 
 __all__ = [
@@ -41,6 +42,7 @@ __all__ = [
     'AuthenticationError',
     'BadRequestError',
     'ConflictError',
+    'File',
     'InternalServerError',
     'JobCanceledWarning',
     'JobStatus',

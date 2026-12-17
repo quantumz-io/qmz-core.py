@@ -14,7 +14,8 @@
 """Shared pytest fixtures for the qmz_core test suite.
 
 Atomic tests never leave this machine. The ``client`` fixture sends HTTP
-through an in-memory ``httpx.MockTransport`` that serves ``mock_api``.
+through an in-memory ``httpx.MockTransport`` that serves ``mock_api``. The
+``fake_websockets`` fixture replaces WebSocket connections by ``FakeWS`` objects.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import json
 import os
 import typing as t
+from contextlib import contextmanager
 
 import h5py
 import httpx
@@ -30,6 +32,7 @@ import pytest
 
 from qmz_core import Qmz
 from qmz_core.client._context import set_default_client
+from qmz_core.client.api._http import APIClient
 
 _UNSET = object()
 
@@ -105,6 +108,58 @@ class MockAPI:
         return handler(request)
 
 
+class FakeWS:
+    """Stand-in for a ``websockets`` client connection.
+
+    ``recv`` pops the next message of ``recv_messages``. Once the queue is empty
+    it returns the upload acknowledgment of the last sent payload, its length as
+    three little-endian bytes. It raises a message that is an exception instance
+    and returns the result of a message that is a callable. A callable lets a
+    test delay a message. ``send`` records every payload in ``sent``.
+    ``recv_timeouts`` holds every ``timeout`` passed to ``recv``.
+    """
+
+    def __init__(self, recv_messages: t.Iterable[t.Any] = ()) -> None:
+        self.sent: list[bytes] = []
+        self.recv_calls = 0
+        self.recv_timeouts: list[t.Optional[float]] = []
+        self._messages = list(recv_messages)
+
+    def send(self, data: bytes) -> None:
+        self.sent.append(data)
+
+    def recv(self, timeout: t.Optional[float] = None, decode: bool = True) -> t.Any:  # noqa: FBT001, FBT002
+        self.recv_calls += 1
+        self.recv_timeouts.append(timeout)
+        if self._messages:
+            message = self._messages.pop(0)
+            if isinstance(message, BaseException):
+                raise message
+            return message() if callable(message) else message
+        return len(self.sent[-1]).to_bytes(3, 'little')
+
+
+def make_file_json(
+    file_id: str = 'f1',
+    *,
+    name: str = 'data.h5',
+    size: int = 10,
+    uploaded_bytes: int = 0,
+    problem_id: str | None = None,
+    status: str = 'pending',
+) -> dict:
+    return {
+        'id': file_id,
+        'name': name,
+        'size': size,
+        'uploadedBytes': uploaded_bytes,
+        'problemId': problem_id,
+        'createdAt': '2026-01-01T00:00:00Z',
+        'updatedAt': '2026-01-01T00:00:00Z',
+        'status': status,
+    }
+
+
 def write_result_h5(
     path,
     *,
@@ -166,3 +221,33 @@ def client(mock_api: MockAPI) -> t.Iterator[Qmz]:
         transport=httpx.MockTransport(mock_api),
     ) as qmz:
         yield qmz
+
+
+@pytest.fixture
+def fake_websockets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> t.Callable[..., list[str]]:
+    """Return an installer of fake WebSocket connections.
+
+    ``paths = fake_websockets(ws1, ws2, ...)`` patches ``APIClient.open_websocket``.
+    Each call to ``open_websocket`` then records its path in ``paths`` and
+    yields the next connection. A connection that is an exception instance is
+    raised instead.
+    """
+
+    def install(*connections: t.Union[FakeWS, BaseException]) -> list[str]:
+        queue = list(connections)
+        opened_paths: list[str] = []
+
+        @contextmanager
+        def fake_open_websocket(_self: APIClient, path: str) -> t.Iterator[FakeWS]:
+            opened_paths.append(path)
+            connection = queue.pop(0)
+            if isinstance(connection, BaseException):
+                raise connection
+            yield connection
+
+        monkeypatch.setattr(APIClient, 'open_websocket', fake_open_websocket)
+        return opened_paths
+
+    return install
