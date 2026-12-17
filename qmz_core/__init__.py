@@ -11,6 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from qmz_core.client.api._auth import use_access_token
 from qmz_core.client.config import QMZConfig, load_config
 from qmz_core.errors import (
     ApiKeyExpiryWarning,
@@ -46,4 +47,5 @@ __all__ = [
     'ResultSampleSet',
     'UnprocessableEntityError',
     'load_config',
+    'use_access_token',
 ]
