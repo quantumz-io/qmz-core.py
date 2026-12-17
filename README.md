@@ -3,7 +3,7 @@
 The QMZ Core library gives Python applications access to the QMZ
 optimization platform API. It also provides the base classes for solver SDKs.
 
-The full documentation is in the [`docs`](docs) folder.
+The full documentation is at <https://quantumz-io.github.io/qmz-core.py/>.
 
 ## Installation
 
@@ -103,12 +103,12 @@ new_key = client.api_keys.rotate_current()
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md)
-- [Configuration](docs/guide/configuration.md)
-- [Solvers & Backends](docs/guide/solvers-and-backends.md)
-- [Problems & Files](docs/guide/problems-and-files.md)
-- [Jobs](docs/guide/jobs.md)
-- [Results](docs/guide/results.md)
+- [Getting started](https://quantumz-io.github.io/qmz-core.py/getting-started.html)
+- [Configuration](https://quantumz-io.github.io/qmz-core.py/guide/configuration.html)
+- [Solvers & Backends](https://quantumz-io.github.io/qmz-core.py/guide/solvers-and-backends.html)
+- [Problems & Files](https://quantumz-io.github.io/qmz-core.py/guide/problems-and-files.html)
+- [Jobs](https://quantumz-io.github.io/qmz-core.py/guide/jobs.html)
+- [Results](https://quantumz-io.github.io/qmz-core.py/guide/results.html)
 
 ## Development
 
@@ -120,4 +120,4 @@ ruff check
 
 ## License
 
-Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE).
+Licensed under the Apache License, Version 2.0. See [LICENSE](https://github.com/quantumz-io/qmz-core.py/blob/main/LICENSE).
