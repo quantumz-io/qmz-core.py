@@ -1,4 +1,4 @@
-"""Upload of a local file to the pre-signed storage URLs of a new file."""
+"""Upload of a local file or a binary stream to the pre-signed storage URLs."""
 
 # Copyright 2025-2026 QUANTUMZ.IO sp. z o.o.
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -15,9 +15,13 @@
 
 from __future__ import annotations
 
+import io
+import os
+import threading
 import typing as t
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlparse
 
 from pydantic import TypeAdapter
@@ -34,8 +38,6 @@ from qmz_core.types._base import QmzModel
 from qmz_core.types.file import File  # noqa: TC001  pydantic needs it at runtime
 
 if t.TYPE_CHECKING:
-    from pathlib import Path
-
     from qmz_core.client.api.resources._base import ResourceClient
 
 
@@ -75,6 +77,12 @@ UploadPlan = t.Union[SingleUploadPlan, MultipartUploadPlan]
 
 upload_plan_adapter: TypeAdapter[UploadPlan] = TypeAdapter(UploadPlan)
 
+UploadSource = t.Union[Path, t.BinaryIO]
+"""Content of an upload: a local file or a seekable binary stream."""
+
+PartReader = t.Callable[[int, int], bytes]
+"""Function that returns ``length`` bytes from ``offset`` of the content."""
+
 
 def _check_not_expired(expires_at: datetime, what: str) -> None:
     if datetime.now(timezone.utc) > expires_at:
@@ -85,13 +93,82 @@ def _check_not_expired(expires_at: datetime, what: str) -> None:
         raise ValueError(msg)
 
 
+def _stream_fd_or_none(data: t.BinaryIO) -> int | None:
+    """Return the file descriptor of ``data``, or None when it has none."""
+    try:
+        return data.fileno()
+    except (AttributeError, io.UnsupportedOperation):
+        return None
+
+
+def _select_part_reader(source: UploadSource) -> PartReader:
+    """Return a reader whose calls from several threads run in parallel.
+
+    A path is opened again by each call. A ``BytesIO`` is sliced. A stream with
+    a file descriptor is read with ``os.pread``, which leaves the stream
+    position unchanged. ``os.pread`` does not exist on Windows. Any other
+    stream is read under a lock, because its position is shared.
+    """
+    if isinstance(source, Path):
+        def read_path(offset: int, length: int) -> bytes:
+            with source.open('rb') as f:
+                f.seek(offset)
+                return f.read(length)
+
+        return read_path
+    if isinstance(source, io.BytesIO):
+        def read_buffer(offset: int, length: int) -> bytes:
+            with source.getbuffer() as view:
+                return bytes(view[offset:offset + length])
+
+        return read_buffer
+    fd = _stream_fd_or_none(source)
+    if fd is not None and hasattr(os, 'pread'):
+        def read_fd(offset: int, length: int) -> bytes:
+            return os.pread(fd, length, offset)
+
+        return read_fd
+    seek_lock = threading.Lock()
+
+    def read_locked(offset: int, length: int) -> bytes:
+        with seek_lock:
+            source.seek(offset)
+            return source.read(length)
+
+    return read_locked
+
+
+def make_part_reader(source: UploadSource) -> PartReader:
+    """Return a thread-safe reader of ``length`` bytes at ``offset`` of ``source``.
+
+    Offsets count from the start of the content. Calls from several threads
+    read in parallel unless ``source`` is a stream with neither a file
+    descriptor usable by ``os.pread`` nor a ``BytesIO`` buffer.
+
+    The reader raises ValueError when the content ends before ``length`` bytes.
+    """
+    read = _select_part_reader(source)
+
+    def read_part(offset: int, length: int) -> bytes:
+        content = read(offset, length)
+        if len(content) != length:
+            msg = (
+                f'The upload content ended after {offset + len(content)} bytes, '
+                f'before byte {offset + length} of the registered file size.'
+            )
+            raise ValueError(msg)
+        return content
+
+    return read_part
+
+
 def send_single(
     client: ResourceClient,
     plan: SingleUploadPlan,
-    path: Path,
+    source: UploadSource,
     callback: t.Callable[[int], None],
 ) -> dict[str, t.Any]:
-    """Send the content of ``path`` to the URL of ``plan``.
+    """Send ``plan.file.size`` bytes of ``source`` to the URL of ``plan``.
 
     The URL is checked for expiry first. ``callback`` then receives the number
     of bytes sent.
@@ -100,7 +177,8 @@ def send_single(
         The body of the request that completes the upload.
 
     Raises:
-        ValueError: The upload URL has expired.
+        ValueError: The upload URL has expired, or ``source`` holds fewer
+            bytes than the file size.
 
     """
     _check_not_expired(plan.expires_at, 'Upload URL')
@@ -108,24 +186,25 @@ def send_single(
     if is_azure_blob_url(plan.upload_url):
         # Azure's Put Blob operation requires the blob type header.
         headers['x-ms-blob-type'] = 'BlockBlob'
-    data = path.read_bytes()
+    content = make_part_reader(source)(0, plan.file.size)
     client._storage.put(  # noqa: SLF001
-        plan.upload_url, data, headers=headers, timeout=STORAGE_PUT_TIMEOUT,
+        plan.upload_url, content, headers=headers, timeout=STORAGE_PUT_TIMEOUT,
     )
-    callback(len(data))
+    callback(len(content))
     return {}
 
 
 def send_multipart(
     client: ResourceClient,
     plan: MultipartUploadPlan,
-    path: Path,
+    source: UploadSource,
     callback: t.Callable[[int], None],
 ) -> dict[str, t.Any]:
-    """Send the parts of ``path`` to the URLs of ``plan`` in parallel.
+    """Read and send the parts of ``source`` to the URLs of ``plan`` in parallel.
 
-    The part size and the number of threads come from the config of
-    ``client``. Each part URL is checked for expiry before its part is sent.
+    `make_part_reader` tells which sources are read in parallel. The part size
+    and the number of threads come from the config of ``client``. Each part URL
+    is checked for expiry before its part is read.
     ``callback`` receives the number of bytes of each sent part in part order
     and in the calling thread.
 
@@ -133,10 +212,12 @@ def send_multipart(
         The body of the request that completes the upload.
 
     Raises:
-        ValueError: The upload URL of a part has expired.
+        ValueError: The upload URL of a part has expired, or ``source`` holds
+            fewer bytes than the file size.
 
     """
     chunk_size = client.config.multipart_upload_chunk_size
+    read_part = make_part_reader(source)
 
     def send_part(upload_part: UploadPart) -> tuple[dict[str, t.Any], int]:
         part_number = upload_part['part_number']
@@ -145,11 +226,9 @@ def send_multipart(
         )
         offset = (part_number - 1) * chunk_size
         length = min(chunk_size, plan.file.size - offset)
-        with path.open('rb') as f:
-            f.seek(offset)
-            data = f.read(length)
+        content = read_part(offset, length)
         response = client._storage.put(  # noqa: SLF001
-            upload_part['upload_url'], data, timeout=STORAGE_PUT_TIMEOUT,
+            upload_part['upload_url'], content, timeout=STORAGE_PUT_TIMEOUT,
         )
         completed_part: dict[str, t.Any] = {'part_number': part_number}
         # Azure answers a block upload without an ETag. The API requires it for
@@ -157,7 +236,7 @@ def send_multipart(
         etag = response.headers.get('ETag')
         if etag is not None:
             completed_part['etag'] = etag
-        return completed_part, len(data)
+        return completed_part, len(content)
 
     completed_parts = []
     with ThreadPoolExecutor(client.config.multipart_upload_thread_count) as executor:
@@ -233,10 +312,10 @@ class DirectFileUploads(FileRecords[FileT]):
     def _upload_direct(
         self,
         plan: UploadPlan,
-        path: Path,
+        source: UploadSource,
         upload_callback: t.Callable[[int], None] | None,
     ) -> FileT:
-        """Send ``path`` to storage as ``plan`` says and complete the upload.
+        """Send ``source`` to storage as ``plan`` says and complete the upload.
 
         ``upload_callback`` receives the number of bytes of each sent part. A
         failure cancels the upload through the API before it is raised.
@@ -244,9 +323,9 @@ class DirectFileUploads(FileRecords[FileT]):
         upload_callback = upload_callback or _ignore_progress
         try:
             if isinstance(plan, MultipartUploadPlan):
-                body = send_multipart(self._client, plan, path, upload_callback)
+                body = send_multipart(self._client, plan, source, upload_callback)
             else:
-                body = send_single(self._client, plan, path, upload_callback)
+                body = send_single(self._client, plan, source, upload_callback)
             response = self._http.post(
                 f'{get_file_path(plan.file)}/direct/complete', json=body,
             )

@@ -569,12 +569,14 @@ class Files(DirectFileUploads[FileT]):
                 temporary.
             force: Upload the content again and replace a completed file with the
                 same name.
-            upload_callback: Called with the number of bytes of each sent chunk.
+            upload_callback: Called with the number of bytes of each uploaded
+                part.
 
         Returns:
             The uploaded file.
 
         Raises:
+            ValueError: An upload URL has expired.
             ConflictError: A file with this name is still uploading. Without
                 ``force`` a completed file with this name also conflicts.
 
@@ -586,10 +588,7 @@ class Files(DirectFileUploads[FileT]):
             name += f'.{extension}'
         if not force and (file := self._find_completed(name, problem_id)):
             return file
-        new_file = self.create(
+        plan = self._request_upload_plan(
             name, data.seek(0, os.SEEK_END), problem_id=problem_id, force=force,
         )
-        data.seek(0)
-        return self.upload_content(
-            new_file, data, upload_callback=upload_callback,
-        )
+        return self._upload_direct(plan, data, upload_callback)

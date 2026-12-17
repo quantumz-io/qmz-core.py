@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 
 import dimod
@@ -41,6 +42,7 @@ from qmz_core.client.api.resources.files._direct_upload import (
     MultipartUploadPlan,
     SingleUploadPlan,
     is_azure_blob_url,
+    make_part_reader,
     send_multipart,
     upload_plan_adapter,
 )
@@ -428,10 +430,52 @@ class TestWebSocketUpload:
         assert str(caught.value.__context__) == 'connection lost'
 
 
+class TestPartReaders:
+    CONTENT = b'0123456789'
+
+    def test_path_reads_the_part(self, tmp_path):
+        path = tmp_path / 'payload.bin'
+        path.write_bytes(self.CONTENT)
+        assert make_part_reader(path)(3, 4) == b'3456'
+
+    def test_bytesio_reads_the_part_and_keeps_the_position(self):
+        data = io.BytesIO(self.CONTENT)
+        data.seek(7)
+        assert make_part_reader(data)(3, 4) == b'3456'
+        assert data.tell() == 7
+
+    def test_file_stream_uses_pread_and_keeps_the_position(self, tmp_path):
+        path = tmp_path / 'payload.bin'
+        path.write_bytes(self.CONTENT)
+        with path.open('rb') as data:
+            data.seek(7)
+            assert make_part_reader(data)(3, 4) == b'3456'
+            assert data.tell() == 7
+
+    def test_file_stream_without_pread_seeks_under_the_lock(
+        self, tmp_path, monkeypatch,
+    ):
+        monkeypatch.delattr(os, 'pread', raising=False)
+        path = tmp_path / 'payload.bin'
+        path.write_bytes(self.CONTENT)
+        with path.open('rb') as data:
+            assert make_part_reader(data)(3, 4) == b'3456'
+            assert data.tell() == 7
+
+    def test_stream_without_fd_seeks_under_the_lock(self):
+        data = io.BufferedReader(io.BytesIO(self.CONTENT))
+        assert make_part_reader(data)(3, 4) == b'3456'
+        assert data.tell() == 7
+
+    def test_short_content_raises(self):
+        with pytest.raises(ValueError, match='ended after 10 bytes, before byte 12'):
+            make_part_reader(io.BytesIO(self.CONTENT))(8, 4)
+
+
 class TestDirectUpload:
     def _make_single_plan(self, upload_url='https://blob.test/u', expires=FUTURE):
         return upload_plan_adapter.validate_python({
-            'file': make_file_json(),
+            'file': make_file_json(size=4),
             'uploadUrl': upload_url,
             'expiresAt': expires,
         })
@@ -477,7 +521,7 @@ class TestDirectUpload:
         assert json.loads(complete.content) == {}
 
     def test_single_upload_completes_under_the_problem(
-        self, client, mock_api, tmp_path,
+        self, client, mock_api,
     ):
         accept_puts(mock_api, '/u')
         mock_api.add(
@@ -485,62 +529,57 @@ class TestDirectUpload:
             '/problems/p1/files/f1/direct/complete',
             json=make_file_json(problem_id='p1', status='completed'),
         )
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
         plan = upload_plan_adapter.validate_python({
-            'file': make_file_json(problem_id='p1'),
+            'file': make_file_json(problem_id='p1', size=4),
             'uploadUrl': 'https://blob.test/u',
             'expiresAt': FUTURE,
         })
-        file = client.files._upload_direct(plan, path, lambda _: None)
+        file = client.files._upload_direct(plan, data, lambda _: None)
         assert file.problem_id == 'p1'
 
-    def test_single_upload_azure_header(self, client, mock_api, tmp_path):
+    def test_single_upload_azure_header(self, client, mock_api):
         accept_puts(mock_api, '/c/b')
         mock_api.add('POST', '/files/f1/direct/complete', json=make_file_json())
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
 
         plan = self._make_single_plan(upload_url='https://acct.blob.core.windows.net/c/b')
-        client.files._upload_direct(plan, path, lambda _: None)
+        client.files._upload_direct(plan, data, lambda _: None)
         put = mock_api.find_requests('PUT', '/c/b')[0]
         assert put.headers['x-ms-blob-type'] == 'BlockBlob'
 
-    def test_single_upload_expired_cancels(self, client, mock_api, tmp_path):
+    def test_single_upload_expired_cancels(self, client, mock_api):
         accept_puts(mock_api, '/u')
         mock_api.add('DELETE', '/files/f1/cancel', json={})
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
 
         with pytest.raises(ValueError, match='expired'):
             client.files._upload_direct(
-                self._make_single_plan(expires=PAST), path, lambda _: None,
+                self._make_single_plan(expires=PAST), data, lambda _: None,
             )
         assert mock_api.find_requests('DELETE', '/files/f1/cancel')
         assert not mock_api.find_requests('PUT', '/u')
 
     def test_storage_error_hides_the_signature_and_cancels(
-        self, client, mock_api, tmp_path,
+        self, client, mock_api,
     ):
         mock_api.add('PUT', '/u', status_code=403, text='AuthenticationFailed')
         mock_api.add('DELETE', '/files/f1/cancel', json={})
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
 
         plan = self._make_single_plan(upload_url='https://blob.test/u?sig=secret-signature')
         with pytest.raises(
             PermissionDeniedError, match='AuthenticationFailed',
         ) as exc_info:
-            client.files._upload_direct(plan, path, lambda _: None)
+            client.files._upload_direct(plan, data, lambda _: None)
         assert 'secret-signature' not in str(exc_info.value)
         assert mock_api.find_requests('DELETE', '/files/f1/cancel')
 
-    def test_multipart_part_offsets_and_etags(self, client, mock_api, tmp_path):
+    def test_multipart_part_offsets_and_etags(self, client, mock_api):
         chunk_size = 16 * 1024 * 1024
         client.config.multipart_upload_chunk_size = chunk_size
         size = chunk_size + 1024  # two parts of 16 MiB and 1 KiB
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'a' * chunk_size + b'b' * 1024)
+        data = io.BytesIO(b'a' * chunk_size + b'b' * 1024)
         accept_puts(mock_api, '/c1', '/c2')
 
         plan = self._make_multipart_plan(size, [
@@ -548,7 +587,7 @@ class TestDirectUpload:
             {'partNumber': 2, 'uploadUrl': 'https://blob.test/c2', 'expiresAt': FUTURE},
         ])
         seen = []
-        body = send_multipart(client, plan, path, seen.append)
+        body = send_multipart(client, plan, data, seen.append)
 
         assert mock_api.find_requests('PUT', '/c1')[0].content == b'a' * chunk_size
         assert mock_api.find_requests('PUT', '/c2')[0].content == b'b' * 1024
@@ -559,25 +598,23 @@ class TestDirectUpload:
         # The callback runs in part order and in the calling thread.
         assert seen == [chunk_size, 1024]
 
-    def test_multipart_part_without_etag(self, client, mock_api, tmp_path):
+    def test_multipart_part_without_etag(self, client, mock_api):
         mock_api.add('PUT', '/c1')
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
         plan = self._make_multipart_plan(4, [
             {'partNumber': 1, 'uploadUrl': 'https://blob.test/c1', 'expiresAt': FUTURE},
         ])
-        assert send_multipart(client, plan, path, lambda _: None) == {
+        assert send_multipart(client, plan, data, lambda _: None) == {
             'parts': [{'part_number': 1}],
         }
 
-    def test_multipart_part_expired_raises(self, client, mock_api, tmp_path):
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+    def test_multipart_part_expired_raises(self, client, mock_api):
+        data = io.BytesIO(b'data')
         plan = self._make_multipart_plan(4, [
             {'partNumber': 1, 'uploadUrl': 'https://blob.test/c1', 'expiresAt': PAST},
         ])
         with pytest.raises(ValueError, match='Upload URL for part 1 has expired'):
-            send_multipart(client, plan, path, lambda _: None)
+            send_multipart(client, plan, data, lambda _: None)
         assert not mock_api.find_requests('PUT', '/c1')
 
     def test_multipart_upload_completes_with_parts(self, client, mock_api, tmp_path):
@@ -622,21 +659,20 @@ class TestDirectUpload:
         parts = json.loads(complete.content)['parts']
         assert {p['part_number'] for p in parts} == {1, 2}
 
-    def test_multipart_upload_error_cancels(self, client, mock_api, tmp_path):
+    def test_multipart_upload_error_cancels(self, client, mock_api):
         def refuse(request):
             msg = 'blob refused'
             raise httpx.ConnectError(msg, request=request)
 
         mock_api.add_handler('PUT', '/c1', refuse)
         mock_api.add('DELETE', '/files/f1/cancel', json={})
-        path = tmp_path / 'payload.bin'
-        path.write_bytes(b'data')
+        data = io.BytesIO(b'data')
 
         plan = self._make_multipart_plan(4, [
             {'partNumber': 1, 'uploadUrl': 'https://blob.test/c1', 'expiresAt': FUTURE},
         ])
         with pytest.raises(httpx.ConnectError, match='blob refused'):
-            client.files._upload_direct(plan, path, lambda _: None)
+            client.files._upload_direct(plan, data, lambda _: None)
         assert mock_api.find_requests('DELETE', '/files/f1/cancel')
         assert not mock_api.find_requests('POST', '/files/f1/direct/complete')
 
@@ -847,38 +883,48 @@ class TestUploadForms:
         # The existence lookup is the only request.
         assert len(mock_api.requests) == 1
 
-    def test_upload_io_uses_hash_name_and_ws_upload(
-        self, client, mock_api, fake_websockets,
-    ):
+    @staticmethod
+    def _serve_direct_upload(mock_api):
+        """Serve a single-part plan and its completion for any name and size."""
+        accept_puts(mock_api, '/u')
+        mock_api.add('GET', '/files', json={'data': []})
+
+        def serve_upload_plan(request):
+            body = json.loads(request.content)
+            return httpx.Response(200, json={
+                'file': make_file_json(name=body['file_name'], size=body['size']),
+                'uploadUrl': 'https://blob.test/u',
+                'expiresAt': FUTURE,
+            })
+
+        mock_api.add_handler('POST', '/files/direct', serve_upload_plan)
+
+        def serve_completion(request):
+            plan_request = mock_api.find_requests('POST', '/files/direct')[0]
+            name = json.loads(plan_request.content)['file_name']
+            return httpx.Response(
+                200, json=make_file_json(name=name, status='completed'),
+            )
+
+        mock_api.add_handler('POST', '/files/f1/direct/complete', serve_completion)
+
+    def test_upload_io_uses_hash_name_and_direct_upload(self, client, mock_api):
         payload = b'binary blob'
         digest = hashlib.sha256(payload).hexdigest()
         expected_name = f'{digest}.h5'
-
-        mock_api.add('GET', '/files', json={'data': []})
-        mock_api.add(
-            'POST',
-            '/files/upload-request',
-            json=make_file_json(name=expected_name, size=len(payload)),
-        )
-        mock_api.add('GET', '/files/f1', json=make_file_json(name=expected_name))
-        ws = FakeWS()
-        fake_websockets(ws)
+        self._serve_direct_upload(mock_api)
 
         file = client.files.upload_io(io.BytesIO(payload))
-        create_request = mock_api.find_requests('POST', '/files/upload-request')[0]
-        body = json.loads(create_request.content)
+        plan_request = mock_api.find_requests('POST', '/files/direct')[0]
+        body = json.loads(plan_request.content)
         assert body['file_name'] == expected_name
         assert body['size'] == len(payload)
-        assert b''.join(ws.sent) == payload
+        assert mock_api.find_requests('PUT', '/u')[0].content == payload
         assert file.name == expected_name
+        assert file.status == 'completed'
 
-    def test_upload_io_reports_progress(self, client, mock_api, fake_websockets):
-        mock_api.add('GET', '/files', json={'data': []})
-        mock_api.add(
-            'POST', '/files/upload-request', json=make_file_json(name='m.h5'),
-        )
-        mock_api.add('GET', '/files/f1', json=make_file_json(name='m.h5'))
-        fake_websockets(FakeWS())
+    def test_upload_io_reports_progress(self, client, mock_api):
+        self._serve_direct_upload(mock_api)
 
         seen = []
         client.files.upload_io(
@@ -886,17 +932,12 @@ class TestUploadForms:
         )
         assert seen == [10]
 
-    def test_upload_io_appends_extension(self, client, mock_api, fake_websockets):
-        mock_api.add('GET', '/files', json={'data': []})
-        mock_api.add(
-            'POST', '/files/upload-request', json=make_file_json(name='raw.bin'),
-        )
-        mock_api.add('GET', '/files/f1', json=make_file_json(name='raw.bin'))
-        fake_websockets(FakeWS())
+    def test_upload_io_appends_extension(self, client, mock_api):
+        self._serve_direct_upload(mock_api)
 
         client.files.upload_io(io.BytesIO(b'x'), name='raw', extension='bin')
         body = json.loads(
-            mock_api.find_requests('POST', '/files/upload-request')[0].content,
+            mock_api.find_requests('POST', '/files/direct')[0].content,
         )
         assert body['file_name'] == 'raw.bin'
 
