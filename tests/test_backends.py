@@ -13,10 +13,20 @@
 
 """Atomic tests for qmz_core.backends."""
 
+import pytest
+from pydantic import ValidationError
+
 from qmz_core.backends import BaseBackend, QmzAlice
 
 
 def test_qmz_alice_is_a_backend_with_its_platform_id():
     backend = QmzAlice()
     assert isinstance(backend, BaseBackend)
+    assert backend.id == 'a87c8e0c-c883-4d6a-8495-6cd55e95ed96'
+
+
+def test_backend_id_is_frozen():
+    backend = QmzAlice()
+    with pytest.raises(ValidationError, match='frozen'):
+        backend.id = 'other-backend'
     assert backend.id == 'a87c8e0c-c883-4d6a-8495-6cd55e95ed96'

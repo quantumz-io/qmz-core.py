@@ -18,7 +18,7 @@ import typing as t
 
 import httpx
 import pytest
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from qmz_core.client.api.resources._base import APIResource
 from qmz_core.files import File
@@ -68,6 +68,42 @@ class TestValidation:
         widget = Widget(id='w1')
         with pytest.raises(ValidationError):
             widget.id = 'w2'
+
+    def test_id_with_a_default_in_a_subclass_is_frozen(self):
+        class Fixed(IdentifiedModel):
+            id: str = 'fixed'
+            count: int = 0
+
+        fixed = Fixed()
+        fixed.count = 1
+        with pytest.raises(ValidationError, match='frozen'):
+            fixed.id = 'other'
+        assert (fixed.id, fixed.count) == ('fixed', 1)
+
+    def test_id_is_frozen_whatever_its_declaration(self):
+        class Unfrozen(IdentifiedModel):
+            id: 'Later' = Field(default='unfrozen', frozen=False)
+            note: str = ''
+
+        Later = str  # model_rebuild finds it in this frame.
+        # True: the class was incomplete until Later existed.
+        assert Unfrozen.model_rebuild() is True
+        unfrozen = Unfrozen()
+        with pytest.raises(ValidationError) as on_set:
+            unfrozen.id = 'other'
+        with pytest.raises(ValidationError) as on_delete:
+            del unfrozen.id
+        assert unfrozen.id == 'unfrozen'
+        for error, value in ((on_set.value, 'other'), (on_delete.value, None)):
+            assert error.title == 'Unfrozen'
+            assert error.errors(include_url=False) == [{
+                'type': 'frozen_field',
+                'loc': ('id',),
+                'msg': 'Field is frozen',
+                'input': value,
+            }]
+        del unfrozen.note
+        assert 'note' not in unfrozen.__dict__
 
     def test_enum_field_holds_the_value(self):
         assert Swatch.model_validate({'id': 's1', 'shade': 'dark'}).shade == 'dark'

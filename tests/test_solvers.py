@@ -249,6 +249,13 @@ class TestTimeout:
             parameters.timeout = 'abc'
 
 
+def test_solver_id_is_frozen():
+    solver = _Solver()
+    with pytest.raises(ValidationError, match='frozen'):
+        solver.id = 'other-solver'
+    assert solver.id == 'test-solver'
+
+
 def test_unknown_parameter_raises():
     with pytest.raises(ValidationError, match='num_step'):
         _Parameters(num_step=10)
