@@ -1,0 +1,112 @@
+[build-system]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "qmz_core"
+description = "Core Python client for the QMZ optimization platform API."
+requires-python = ">=3.9"
+authors = [
+    {name="Hendrik D Louzada", email="hendriklouzada@qmz.ai"}
+]
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dynamic = ["version"]
+dependencies = [
+    "numpy>=1.22",
+    "python-dateutil>=2.8.0",
+    "traitlets>=5.0.0",
+    "httpx>=0.28.0",
+    "websockets>=15.0",
+    "h5py>=3.11.0",
+    "pydantic>=2.11",
+    "typing-extensions>=4.12.2",
+    "dimod>=0.12.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "certifi",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.targets.wheel]
+packages = ["qmz_core"]
+
+[tool.coverage.run]
+source = ["qmz_core"]
+omit = [
+    "build/*",
+]
+
+[tool.coverage.report]
+exclude_also = [
+    "if t\\.TYPE_CHECKING:",
+    "if TYPE_CHECKING:",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py39"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "FURB122"  # Allow IOBase.write in a for loop.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"conftest.py" = [
+    "S101", "S105", "S106", "SLF001", "ANN", "D", "ARG", "PLC0415", "PLR0913", "COM812",
+]
+"tests/*" = [
+    "S101",    # asserts are the point of tests
+    "S105",    # fake tokens in fixtures
+    "S106",    # fake tokens passed to clients
+    "SLF001",  # tests exercise private helpers
+    "ANN",
+    "D",
+    "ARG",     # fixture and handler signatures
+    "PLC0415", # test-local imports from conftest
+    "PLR0913", # payload-builder helpers take many fields
+    "PLR2004",
+    "DTZ001",
+    "N801",
+    "N806",
+    "COM812",
+    "SIM117",
+]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = "single"
+
+[tool.ruff.lint.flake8-annotations]
+mypy-init-return = false
+
+[tool.ruff.lint.pyupgrade]
+keep-runtime-typing = true
