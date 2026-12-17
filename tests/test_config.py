@@ -13,6 +13,7 @@
 
 """Atomic tests for qmz_core.client.config."""
 
+import os
 import ssl
 from pathlib import Path
 
@@ -46,6 +47,15 @@ class TestDefaults:
         config = QMZConfig()
         assert config.multipart_upload_chunk_size == 16 * 1024 * 1024
         assert config.max_single_upload_size == 32 * 1024 * 1024
+
+    @pytest.mark.parametrize(
+        ('cpus', 'threads'), [(2, 6), (28, 32), (64, 32), (None, 5)],
+    )
+    def test_thread_count_defaults_to_cpus_plus_4_at_most_32(
+        self, monkeypatch, cpus, threads,
+    ):
+        monkeypatch.setattr(os, 'cpu_count', lambda: cpus)
+        assert QMZConfig().multipart_upload_thread_count == threads
 
     def test_environment_sets_url_and_token(self, monkeypatch):
         monkeypatch.setenv('QMZ_API_URL', 'https://env.test')

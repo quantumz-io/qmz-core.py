@@ -151,7 +151,7 @@ client.config.url = "https://staging.example.com"
 | `ssl_context` | `True` | TLS certificate verification. The values are listed below. |
 | `max_single_upload_size` | 32 MiB | Files larger than this, in bytes, are uploaded in parts. |
 | `multipart_upload_chunk_size` | 16 MiB | Size in bytes of each part of a large file. At least 16 MiB. |
-| `multipart_upload_thread_count` | number of CPUs, or 4 when unknown | Threads that upload the parts of a large file. |
+| `multipart_upload_thread_count` | number of CPUs plus 4, at most 32 | Threads that upload the parts of a large file. |
 
 ### TLS verification
 

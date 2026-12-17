@@ -130,11 +130,17 @@ class QMZConfig(LoggingConfigurable):
         # traitlets does not run the token validator on a default.
         return check_api_key(_read_first_env(self.token_env_vars))
 
+    @default('multipart_upload_thread_count')
+    def _default_multipart_upload_thread_count(self) -> int:
+        # Uploads wait on the network, so the count exceeds the CPUs. This is
+        # the default of ThreadPoolExecutor.
+        return min(32, (os.cpu_count() or 1) + 4)
+
     multipart_upload_thread_count = Int(
-        default_value=os.cpu_count() or 4,
         config=True,
         help=('Number of threads that upload the parts of a large file. '
-              'The default is the number of CPUs, or 4 when it is unknown.'),
+              'The default is the number of CPUs plus 4, at most 32. One CPU '
+              'is assumed when the number is unknown.'),
     )
 
     multipart_upload_chunk_size = Int(
