@@ -25,6 +25,7 @@ from qmz_core.errors import (
     RateLimitError,
     UnprocessableEntityError,
 )
+from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
 
 __all__ = [
     'APIStatusError',
@@ -34,9 +35,12 @@ __all__ = [
     'ConflictError',
     'InternalServerError',
     'JobCanceledWarning',
+    'JobStatus',
+    'JobUpdate',
     'NotFoundError',
     'PermissionDeniedError',
     'QmzError',
     'RateLimitError',
+    'ResultSampleSet',
     'UnprocessableEntityError',
 ]
