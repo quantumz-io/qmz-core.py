@@ -16,9 +16,11 @@
 from __future__ import annotations
 
 import json
+import os
 
 import h5py
 import numpy as np
+import pytest
 
 
 def write_result_h5(
@@ -49,3 +51,11 @@ def write_result_h5(
             spectrum.create_dataset('labels', data=labels)
         for key, value in (extra or {}).items():
             spectrum.create_dataset(key, data=value)
+
+
+@pytest.fixture(autouse=True)
+def _no_qmz_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the API URL and token of the environment out of every test."""
+    for name in list(os.environ):
+        if name.startswith('QMZ'):
+            monkeypatch.delenv(name)

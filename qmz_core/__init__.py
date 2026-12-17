@@ -11,6 +11,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from qmz_core.client.config import QMZConfig, load_config
 from qmz_core.errors import (
     ApiKeyExpiryWarning,
     APIStatusError,
@@ -39,8 +40,10 @@ __all__ = [
     'JobUpdate',
     'NotFoundError',
     'PermissionDeniedError',
+    'QMZConfig',
     'QmzError',
     'RateLimitError',
     'ResultSampleSet',
     'UnprocessableEntityError',
+    'load_config',
 ]
