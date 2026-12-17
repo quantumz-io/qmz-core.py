@@ -11,6 +11,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   test:
     # actions/python-versions publishes no Python 3.9 build for ubuntu-26.04.
