@@ -12,6 +12,7 @@
 # limitations under the License.
 
 from qmz_core.api_keys import ApiKey
+from qmz_core.backends import BaseBackend, QmzAlice
 from qmz_core.client import (
     Qmz,
     get_current_client,
@@ -45,6 +46,7 @@ __all__ = [
     'ApiKeyExpiryWarning',
     'AuthenticationError',
     'BadRequestError',
+    'BaseBackend',
     'ConflictError',
     'File',
     'InternalServerError',
@@ -57,6 +59,7 @@ __all__ = [
     'Problem',
     'QMZConfig',
     'Qmz',
+    'QmzAlice',
     'QmzError',
     'RateLimitError',
     'ResultSampleSet',
