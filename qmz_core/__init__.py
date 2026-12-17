@@ -11,6 +11,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import warnings
+
 from qmz_core.api_keys import ApiKey
 from qmz_core.backends import BaseBackend, QmzAlice
 from qmz_core.client import (
@@ -40,6 +42,20 @@ from qmz_core.jobs import Job
 from qmz_core.problems import Problem
 from qmz_core.solvers import BaseParameters, BaseSolver
 from qmz_core.types import JobStatus, JobUpdate, ResultSampleSet
+
+try:
+    from qmz_core._version import __version__
+except ModuleNotFoundError as err:
+    if err.name != 'qmz_core._version':
+        raise
+    warnings.warn(
+        'qmz_core._version module not found. '
+        'This may happen if the package is not installed properly. '
+        "Using default version '0.0.0+unknown'.",
+        ImportWarning,
+        stacklevel=2,
+    )
+    __version__ = '0.0.0+unknown'
 
 __all__ = [
     'APIStatusError',
