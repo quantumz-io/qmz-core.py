@@ -80,30 +80,34 @@ class TestValidation:
             fixed.id = 'other'
         assert (fixed.id, fixed.count) == ('fixed', 1)
 
-    def test_id_is_frozen_whatever_its_declaration(self):
-        class Unfrozen(IdentifiedModel):
-            id: 'Later' = Field(default='unfrozen', frozen=False)
-            note: str = ''
+    def test_id_with_a_forward_reference_stays_frozen_after_rebuild(self):
+        class Fixed(IdentifiedModel):
+            id: 'Later' = 'fixed'
 
         Later = str  # model_rebuild finds it in this frame.
-        # True: the class was incomplete until Later existed.
-        assert Unfrozen.model_rebuild() is True
-        unfrozen = Unfrozen()
-        with pytest.raises(ValidationError) as on_set:
-            unfrozen.id = 'other'
-        with pytest.raises(ValidationError) as on_delete:
-            del unfrozen.id
-        assert unfrozen.id == 'unfrozen'
-        for error, value in ((on_set.value, 'other'), (on_delete.value, None)):
-            assert error.title == 'Unfrozen'
-            assert error.errors(include_url=False) == [{
-                'type': 'frozen_field',
-                'loc': ('id',),
-                'msg': 'Field is frozen',
-                'input': value,
-            }]
-        del unfrozen.note
-        assert 'note' not in unfrozen.__dict__
+        # model_rebuild returns None when the class was already complete.
+        assert Fixed.model_rebuild() is True
+        fixed = Fixed()
+        with pytest.raises(ValidationError, match='frozen'):
+            fixed.id = 'other'
+        with pytest.raises(ValidationError, match='frozen'):
+            del fixed.id
+        assert fixed.id == 'fixed'
+
+    def test_id_declared_unfrozen_raises(self):
+        with pytest.raises(TypeError, match='The id of Unfrozen must be frozen'):
+            class Unfrozen(IdentifiedModel):
+                id: str = Field(default='unfrozen', frozen=False)
+
+    def test_id_declared_with_a_field_without_frozen_raises(self):
+        with pytest.raises(TypeError, match='The id of Unfrozen must be frozen'):
+            class Unfrozen(IdentifiedModel):
+                id: str = Field(default='unfrozen')
+
+    def test_id_declared_without_a_default_raises(self):
+        with pytest.raises(TypeError, match='The id of Unfrozen must be frozen'):
+            class Unfrozen(IdentifiedModel):
+                id: str
 
     def test_enum_field_holds_the_value(self):
         assert Swatch.model_validate({'id': 's1', 'shade': 'dark'}).shade == 'dark'

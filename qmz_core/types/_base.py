@@ -15,8 +15,10 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic._internal._model_construction import ModelMetaclass
 from pydantic.alias_generators import to_camel
+from pydantic.fields import FieldInfo
 
 
 class QmzModel(BaseModel):
@@ -35,13 +37,40 @@ class QmzModel(BaseModel):
     )
 
 
-class IdentifiedModel(QmzModel):
+class _FrozenIdMetaclass(ModelMetaclass):
+    """Metaclass that keeps the `id` field of every class frozen.
+
+    A plain default of `id` becomes ``Field(default, frozen=True)``. Creating a
+    class raises `TypeError` when its `id` field is still not frozen. This
+    happens for an `id` without a default or with a ``Field`` that does not set
+    ``frozen=True``.
+    """
+
+    def __new__(
+        mcs,
+        name: str,
+        bases: tuple[type, ...],
+        namespace: dict[str, object],
+        **kwargs: object,
+    ) -> type:
+        """Freeze a plain default of `id` and check that `id` is frozen."""
+        if 'id' in namespace and not isinstance(namespace['id'], FieldInfo):
+            namespace['id'] = Field(namespace['id'], frozen=True)
+        cls = super().__new__(mcs, name, bases, namespace, **kwargs)
+        if not cls.__pydantic_fields__['id'].frozen:
+            msg = (
+                f'The id of {name} must be frozen. Give it a plain default or '
+                'Field(frozen=True).'
+            )
+            raise TypeError(msg)
+        return cls
+
+
+class IdentifiedModel(QmzModel, metaclass=_FrozenIdMetaclass):
     """Base class of the types of the objects that have an id in the API.
 
-    `id` is always frozen, also in a subclass that declares it anew with a
-    default, such as the id of a solver or a backend. The model refuses to set
-    or delete it whatever the ``frozen`` flag of the field says, which such a
-    declaration resets.
+    `id` is frozen in every subclass. A subclass that declares `id` again gives
+    it a plain default or ``Field(frozen=True)``.
     """
 
     id: str = Field(
@@ -49,28 +78,8 @@ class IdentifiedModel(QmzModel):
         description='The id of the object in the API.',
     )
 
-    def __setattr__(self, name: str, value: object) -> None:
-        """Refuse to change ``id``, then set the attribute as pydantic does."""
-        if name == 'id':
-            raise _frozen_id_error(self, value)
-        super().__setattr__(name, value)
-
-    def __delattr__(self, name: str) -> None:
-        """Refuse to delete ``id``, then delete the attribute as pydantic does."""
-        if name == 'id':
-            raise _frozen_id_error(self, None)
-        super().__delattr__(name)
-
     def _update_from(self, other: IdentifiedModel) -> None:
         """Copy every field of this class except ``id`` from ``other``."""
         for name in type(self).model_fields:
             if name != 'id':
                 setattr(self, name, getattr(other, name))
-
-
-def _frozen_id_error(model: IdentifiedModel, value: object) -> ValidationError:
-    """Return the error pydantic raises on assignment to a frozen field."""
-    return ValidationError.from_exception_data(
-        type(model).__name__,
-        [{'type': 'frozen_field', 'loc': ('id',), 'input': value}],
-    )
