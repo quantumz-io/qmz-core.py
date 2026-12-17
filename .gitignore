@@ -9,4 +9,5 @@ dist/
 htmlcov/
 .env
 .venv/
+docs/_build/
 qmz_core/_version.py

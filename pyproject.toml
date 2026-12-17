@@ -48,6 +48,14 @@ dev = [
     "pytest-cov",
     "ruff",
 ]
+docs = [
+    "sphinx>=9.1",
+    "furo>=2025.12.19",
+    "myst-parser>=5.2",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx-design>=0.8",
+    "autodoc-pydantic>=2.2",
+]
 
 [tool.hatch.version]
 source = "vcs"
@@ -85,6 +93,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"docs/conf.py" = ["INP001"]
+"docs/_ext/*" = ["INP001"]
 "conftest.py" = [
     "S101", "S105", "S106", "SLF001", "ANN", "D", "ARG", "PLC0415", "PLR0913", "COM812",
 ]

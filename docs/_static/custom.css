@@ -1,0 +1,74 @@
+/* Layout: a slightly wider text column for the API signatures. */
+.content {
+  width: 48em;
+}
+
+/* Landing page cards. */
+.sd-card {
+  border-radius: 0.5rem;
+  border: 1px solid var(--color-background-border);
+  box-shadow: none;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.sd-card:hover {
+  border-color: var(--color-brand-primary);
+  transform: translateY(-1px);
+}
+
+.sd-card .sd-card-title {
+  color: var(--color-brand-content);
+  font-weight: 600;
+}
+
+/* API reference: each object is a block with a tinted signature line. */
+dl.py:not(.field, .attribute, .data, .pydantic_field) > dt.sig {
+  background: var(--color-background-secondary);
+  box-shadow: inset 3px 0 0 var(--color-brand-primary);
+  border-radius: 0.25rem;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+dl.py.class,
+dl.py.pydantic_model,
+dl.py.function,
+dl.py.exception {
+  margin-bottom: 2.5rem;
+}
+
+dl.py.method,
+dl.py.property,
+dl.py.attribute,
+dl.py.pydantic_field {
+  margin-bottom: 1.5rem;
+}
+
+dl.py.attribute > dt.sig,
+dl.py.data > dt.sig,
+dl.py.pydantic_field > dt.sig {
+  border-bottom: 1px solid var(--color-background-border);
+  padding-bottom: 0.25rem;
+}
+
+/* Names in the signature stay readable when the line wraps. */
+.sig-name {
+  font-weight: 600;
+}
+
+/* Field lists of parameters, return values and errors. */
+dl.field-list > dt {
+  font-size: var(--font-size--small);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-foreground-secondary);
+}
+
+/* Tables in the guide span the text column. */
+table.docutils {
+  width: 100%;
+}
+
+table.docutils th {
+  background: var(--color-background-secondary);
+}
